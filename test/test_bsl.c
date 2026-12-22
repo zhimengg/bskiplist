@@ -20,12 +20,18 @@ expected_val(bsl_key_t key)
 static int
 run_inspect(const char *label, bsl_t *list)
 {
+#ifdef BSL_NO_STRUCTURE_TEST
+    (void)list;
+    printf("  [inspect] SKIPPED — %s (STRUCTURE_TEST=0)\n", label);
+    return 1;
+#else
     printf("  [inspect] %s\n", label);
     bsl_inspect_result_t r = {0};
     int ok = bsl_inspect_all(list, &r);
     if (!ok)
         printf("  [inspect] FAILED — %s\n", label);
     return ok;
+#endif
 }
 
 /*

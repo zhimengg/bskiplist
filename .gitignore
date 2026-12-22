@@ -1,4 +1,5 @@
 /build/
+/results/
 .DS_Store
 *.data
 *.data.old

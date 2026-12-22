@@ -5,6 +5,8 @@ INC_DIR     = $(ROOT)/include
 # small configuration, as ../Makefile builds them.
 LAYOUT      ?=
 CONFIG      ?= default
+# VARIANT=name tests that variant's library (see ../test/README.md).
+VARIANT     ?=
 ifneq ($(LAYOUT),)
     LAYOUT_ABS := $(abspath $(LAYOUT))
     ifneq ($(LAYOUT_ABS),$(abspath $(INC_DIR)/layout/baseline.h))
@@ -15,6 +17,10 @@ ifeq ($(CONFIG),small)
     BUILD_DIR = $(ROOT)/build/$(or $(LAYOUT_TAG),baseline).small
 else
     BUILD_DIR = $(ROOT)/build$(if $(LAYOUT_TAG),/$(LAYOUT_TAG))
+endif
+ifneq ($(VARIANT),)
+    BUILD_DIR     = $(ROOT)/build/$(VARIANT)$(if $(filter small,$(CONFIG)),.small)
+    SCAN_UNSORTED = $(shell $(MAKE) -s --no-print-directory -C $(ROOT) VARIANT=$(VARIANT) print-SCAN_UNSORTED)
 endif
 
 CGO_CFLAGS_VAL  = -I$(abspath $(INC_DIR))
@@ -27,7 +33,7 @@ GO := $(shell command -v go 2>/dev/null)
 all: check
 
 lib:
-	$(MAKE) -C $(ROOT) CONFIG=$(CONFIG) $(if $(LAYOUT),LAYOUT=$(LAYOUT_ABS))
+	$(MAKE) -C $(ROOT) CONFIG=$(CONFIG) $(if $(LAYOUT),LAYOUT=$(LAYOUT_ABS)) $(if $(VARIANT),VARIANT=$(VARIANT))
 
 tidy:
 ifndef GO
@@ -41,6 +47,7 @@ check: tidy lib
 	@echo "--- Running Linearizability Tests ---"
 	CGO_CFLAGS="$(CGO_CFLAGS_VAL)" \
 	CGO_LDFLAGS="$(CGO_LDFLAGS_VAL)" \
+	BSL_SCAN_UNSORTED="$(SCAN_UNSORTED)" \
 	$(GO) test -v -count=1 -timeout 120s ./...
 
 

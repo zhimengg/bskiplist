@@ -2,6 +2,7 @@ package linearcheck
 
 import (
 	"math/rand"
+	"os"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -10,6 +11,9 @@ import (
 
 	"github.com/anishathalye/porcupine"
 )
+
+// The Makefile sets this for a variant whose scans may return keys in any order.
+var scanUnsorted = os.Getenv("BSL_SCAN_UNSORTED") == "1"
 
 type KVPair struct {
 	Key uint64
@@ -93,6 +97,10 @@ func bslStep(state interface{}, input interface{}, output interface{}) (bool, in
 		}
 
 		got := res.pairs
+		if scanUnsorted {
+			got = append([]KVPair(nil), got...)
+			sort.Slice(got, func(i, j int) bool { return got[i].Key < got[j].Key })
+		}
 		if len(got) != len(expected) {
 			return false, s
 		}
@@ -124,6 +132,22 @@ var bslModel = porcupine.Model{
 	Init:  newBslState,
 	Step:  bslStep,
 	Equal: bslEqual,
+}
+
+// Without scans, every operation touches one key, so the history is linearizable
+// if and only if the history of each key is. Checking keys separately is much
+// faster than one search over the whole map.
+func partitionByKey(history []porcupine.Operation) [][]porcupine.Operation {
+	byKey := make(map[uint64][]porcupine.Operation)
+	for _, op := range history {
+		key := op.Input.(mapOp).key
+		byKey[key] = append(byKey[key], op)
+	}
+	parts := make([][]porcupine.Operation, 0, len(byKey))
+	for _, part := range byKey {
+		parts = append(parts, part)
+	}
+	return parts
 }
 
 func runStressTest(
@@ -268,12 +292,16 @@ func TestLinearizabilitySuites(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
+			model := bslModel
+			if tc.weights[opScan] == 0 {
+				model.Partition = partitionByKey
+			}
 			for round := 0; round < 10; round++ {
 				m := NewBSLMap()
 				ops := runStressTest(m, tc.threads, tc.ops, tc.keyRange, tc.scanLen, tc.weights)
 				m.Destroy()
 
-				res, _ := porcupine.CheckOperationsVerbose(bslModel, ops, 20*time.Second)
+				res, _ := porcupine.CheckOperationsVerbose(model, ops, 20*time.Second)
 				t.Logf("[%s] Round %d: verdict=%v ops=%d", tc.name, round, res, len(ops))
 				if res == porcupine.Illegal {
 					t.Errorf("[%s] Round %d: FAILED LINEARIZABILITY", tc.name, round)

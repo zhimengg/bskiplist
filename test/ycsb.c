@@ -83,6 +83,13 @@ void load_workload(const char *filename, workload_t *wl, int max_iters)
         } else if (*ptr == 'D') { // DELETE
             wl->ops[wl->size] = OP_DELETE;
             ptr += 6; // skip "DELETE"
+        } else if (*ptr == 'U') { // UPDATE
+            wl->ops[wl->size] = OP_UPDATE;
+            ptr += 6; // skip "UPDATE"
+        } else {
+            fprintf(stderr, "%s: unknown operation at byte %zu\n",
+                    filename, (size_t)(ptr - data));
+            exit(1);
         }
 
         char *next_ptr;
@@ -169,6 +176,7 @@ static void *worker_func(void *arg)
         switch (a->ops[i])
         {
             case OP_INSERT:
+            case OP_UPDATE: /* bsl_insert replaces the value of an existing key */
                 bsl_insert(a->list, (bsl_key_t)a->keys[i],
                            (bsl_val_t)a->keys[i]);
                 break;
@@ -380,7 +388,7 @@ int main(int argc, char **argv)
         bsl_stats_cleanup();
 #endif
 
-#if CHECK_STRUCTURE
+#if CHECK_STRUCTURE && !defined(BSL_NO_STRUCTURE_TEST)
         bsl_inspect_all(list, NULL);
 #endif
 
